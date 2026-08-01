@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Personal wrapper: allows plain HTTP to the user's own hermes-webui
+     server on Tailscale. Tighten to HTTPS when the server has a cert. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

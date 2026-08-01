@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Gold lightning bolt on the adaptive icon foreground -->
+    <path
+        android:fillColor="#FFC24B"
+        android:pathData="M60,16 L36,56 L52,56 L44,92 L72,46 L56,46 Z" />
+</vector>
