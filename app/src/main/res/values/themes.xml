@@ -5,5 +5,9 @@
         <item name="android:statusBarColor">#121212</item>
         <item name="android:navigationBarColor">#121212</item>
         <item name="android:colorAccent">#FFC24B</item>
+        <!-- Android 15+ forces edge-to-edge for targetSdk 35+; that pushes
+             WebView content under the status/nav bars and the web UI clips.
+             Opt out so the page renders inside the safe area. -->
+        <item name="android:windowOptOutEdgeToEdgeEnforcement">true</item>
     </style>
 </resources>

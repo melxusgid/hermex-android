@@ -10,6 +10,9 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
@@ -26,10 +29,15 @@ import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 
 /**
  * Hermex for Android — a standalone shell around hermes-webui.
@@ -40,11 +48,17 @@ import android.widget.Toast
  */
 class MainActivity : Activity() {
 
+    companion object {
+        private const val TAG = "Hermex"
+    }
+
     private lateinit var webView: WebView
     private lateinit var progressBar: ProgressBar
     private lateinit var errorOverlay: LinearLayout
     private lateinit var errorText: TextView
     private lateinit var prefs: android.content.SharedPreferences
+    private val handler = Handler(Looper.getMainLooper())
+    private var loadWatchdog: Runnable? = null
 
     private val savedUrlKey = "server_url"
     private val defaultUrl = "http://IP_REDACTED:8787"
@@ -52,6 +66,12 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = getSharedPreferences("hermex", MODE_PRIVATE)
+
+        // Force the legacy decor-fit layout: keep WebView content inside the
+        // safe area instead of under the status/nav bars. Android 15+ enforces
+        // edge-to-edge for targetSdk 35+ and the theme opt-out alone is not
+        // honored on all versions, so do it programmatically too.
+        WindowCompat.setDecorFitsSystemWindows(window, true)
 
         buildUi()
         setupWebView()
@@ -79,6 +99,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        loadWatchdog?.let { handler.removeCallbacks(it) }
         webView.destroy()
         super.onDestroy()
     }
@@ -106,6 +127,26 @@ class MainActivity : Activity() {
             )
         )
 
+        // Android 15+ enforces edge-to-edge for targetSdk 35+ and Android 16
+        // ignores both the theme opt-out and setDecorFitsSystemWindows(true),
+        // so the WebView paints under the navigation bar and the WebUI's
+        // composer gets covered. Shrink the WebView by the bottom system-bar
+        // inset so all page content (composer included) sits in the safe area.
+        // A margin (not padding) is used because WebView ignores padding when
+        // laying out the page. Falls back to the platform navigation-bar
+        // height when insets report zero.
+        ViewCompat.setOnApplyWindowInsetsListener(webView) { v, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            val bottom = if (bars.bottom > 0) bars.bottom else navBarHeightPx()
+            Log.d(TAG, "insets bottom=${bars.bottom} fallback=$bottom")
+            val lp = v.layoutParams as FrameLayout.LayoutParams
+            if (lp.bottomMargin != bottom) {
+                lp.bottomMargin = bottom
+                v.layoutParams = lp
+            }
+            WindowInsetsCompat.CONSUMED
+        }
+
         progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 100
             progress = 0
@@ -119,28 +160,22 @@ class MainActivity : Activity() {
             ).apply { gravity = Gravity.TOP }
         )
 
-        // Small gear overlay for server settings / sign-out.
-        val settingsBtn = Button(this).apply {
-            text = "\u2699"
-            textSize = 18f
-            setTextColor(Color.parseColor("#FFC24B"))
-            setBackgroundColor(Color.parseColor("#66000000"))
-            isAllCaps = false
-            minWidth = 0
-            minHeight = 0
-            setPadding(dp(12), dp(8), dp(12), dp(8))
+        // Floating gear for server settings / sign-out. Left edge, vertically
+        // centered, out of the way of the WebUI's own header and composer.
+        val settingsBtn = ImageButton(this).apply {
+            setImageResource(R.drawable.ic_gear)
+            setBackgroundResource(R.drawable.bg_gear)
+            contentDescription = "Server settings"
+            scaleType = ImageView.ScaleType.CENTER_INSIDE
+            setPadding(dp(11), dp(11), dp(11), dp(11))
             elevation = dp(4).toFloat()
             setOnClickListener { showSettingsDialog() }
         }
         root.addView(
             settingsBtn,
-            FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply {
-                gravity = Gravity.TOP or Gravity.END
-                topMargin = dp(10)
-                rightMargin = dp(10)
+            FrameLayout.LayoutParams(dp(36), dp(36)).apply {
+                gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                leftMargin = dp(6)
             }
         )
 
@@ -186,6 +221,14 @@ class MainActivity : Activity() {
         )
 
         setContentView(root)
+        // Force an insets pass after attach — some edge-to-edge builds skip the
+        // initial dispatch to views that register their listener pre-attach.
+        webView.post { webView.requestApplyInsets() }
+    }
+
+    private fun navBarHeightPx(): Int {
+        val id = resources.getIdentifier("navigation_bar_height", "dimen", "android")
+        return if (id > 0) resources.getDimensionPixelSize(id) else 0
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -208,11 +251,27 @@ class MainActivity : Activity() {
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                 super.onPageStarted(view, url, favicon)
                 progressBar.visibility = View.VISIBLE
+                // If the server never answers (Tailscale off, Mac asleep), a
+                // stalled load shows nothing — surface the error overlay so it
+                // is not a silent black screen.
+                loadWatchdog?.let { handler.removeCallbacks(it) }
+                loadWatchdog = Runnable {
+                    if (webView.progress < 100) {
+                        progressBar.visibility = View.GONE
+                        errorOverlay.visibility = View.VISIBLE
+                        errorText.text = "Still can't reach ${serverUrl()}\n\n" +
+                            "Check that Tailscale is connected on this phone and " +
+                            "that the Mac is awake and the WebUI is running."
+                    }
+                }
+                handler.postDelayed(loadWatchdog!!, 15000)
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
+                loadWatchdog?.let { handler.removeCallbacks(it) }
                 progressBar.visibility = View.GONE
+                errorOverlay.visibility = View.GONE
             }
 
             override fun onReceivedError(
