@@ -4,10 +4,21 @@ A standalone Android shell for [Hermes WebUI](https://github.com/nesquena/hermes
 chat with your self-hosted [Hermes Agent](https://github.com/NousResearch/hermes-agent)
 from any Android phone.
 
-The iOS [Hermex](https://github.com/uzairansaruzi/hermex) app is native SwiftUI; this
-is the Android equivalent — a minimal Kotlin WebView wrapper around the same
-mobile-friendly WebUI backend. Same screens, same features, running as an installable
-APK.
+## Relationship to Hermex (read this first)
+
+This project is **not a code port** of the iOS [Hermex](https://github.com/uzairansaruzi/hermex)
+app. Hermex is a native SwiftUI client with its own API layer; none of its source is
+used here — there is nothing to port across from Swift to Kotlin.
+
+Instead, this is an **independent Android wrapper** that delivers the same user
+experience: it embeds the mobile web UI of [hermes-webui](https://github.com/nesquena/hermes-webui)
+— the same backend Hermex talks to — in a native WebView shell. Because both apps are
+clients of the same backend, the screens and features are effectively 1:1, but the
+implementation is entirely this project's own.
+
+- Upstream backend: **hermes-webui** (MIT) — this wraps its web UI, it does not modify it
+- Name inspiration: **Hermex** (MIT) — the iOS client this is the Android equivalent of
+- Not affiliated with either project; both are credited below.
 
 ## Features
 
@@ -56,10 +67,13 @@ with your WebUI password.
 
 ## Credits
 
-- [hermes-webui](https://github.com/nesquena/hermes-webui) (MIT) — the backend this wraps
-- [Hermex](https://github.com/uzairansaruzi/hermex) (MIT) — iOS client that inspired the name
+This project builds on two MIT-licensed projects and is grateful to both:
 
-Not affiliated with either project.
+- [hermes-webui](https://github.com/nesquena/hermes-webui) (MIT) — the backend this app wraps; all UI/content comes from it
+- [Hermex](https://github.com/uzairansaruzi/hermex) (MIT) — the native iOS client by uzairansaruzi that inspired this project's name and purpose
+
+No code from either project is included in this repository. This is an independent
+implementation; if the Hermex developer ships an official Android app, prefer it.
 
 ## License
 
