@@ -42,6 +42,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import kotlin.math.abs
+import kotlin.math.max
 
 /**
  * Hermex for Android — a standalone shell around hermes-webui.
@@ -171,13 +172,25 @@ class MainActivity : Activity() {
         // bottom inset honestly reports 0, so the page goes full-screen.
         ViewCompat.setOnApplyWindowInsetsListener(webView) { v, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
             systemTopInset = bars.top
-            Log.d(TAG, "insets top=${bars.top} bottom=${bars.bottom}")
+            Log.d(TAG, "insets top=${bars.top} bottom=${bars.bottom} ime=${ime.bottom}")
+            // Android 15/16 enforces edge-to-edge and ignores adjustResize, so
+            // the window does NOT shrink for the soft keyboard. Apply the IME
+            // inset ourselves: when the keyboard is up, its height becomes the
+            // bottom margin so the composer stays visible above it. When it
+            // closes, ime() reports 0 and we fall back to the nav bar inset
+            // (also 0 while hidden — full screen).
+            val bottom = max(bars.bottom, ime.bottom)
             val lp = v.layoutParams as FrameLayout.LayoutParams
-            if (lp.topMargin != bars.top || lp.bottomMargin != bars.bottom) {
+            if (lp.topMargin != bars.top || lp.bottomMargin != bottom) {
                 lp.topMargin = bars.top
-                lp.bottomMargin = bars.bottom
+                lp.bottomMargin = bottom
                 v.layoutParams = lp
+            }
+            // Don't leave the settings gear floating over the keyboard.
+            if (::settingsBtn.isInitialized) {
+                settingsBtn.visibility = if (ime.bottom > 0) View.GONE else View.VISIBLE
             }
             val plp = progressBar.layoutParams as FrameLayout.LayoutParams
             if (plp.topMargin != bars.top) {
