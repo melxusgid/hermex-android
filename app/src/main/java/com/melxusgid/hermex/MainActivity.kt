@@ -77,7 +77,7 @@ class MainActivity : Activity() {
     private val gearIdleAlpha = 0.22f
 
     private val savedUrlKey = "server_url"
-    private val defaultUrl = "http://IP_REDACTED:8787"
+    private val defaultUrl = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -413,7 +413,13 @@ class MainActivity : Activity() {
         prefs.getString(savedUrlKey, defaultUrl) ?: defaultUrl
 
     private fun loadServer() {
-        webView.loadUrl(serverUrl())
+        val url = serverUrl()
+        if (url.isBlank()) {
+            // No server configured yet — prompt for the URL on first launch.
+            showSettingsDialog()
+        } else {
+            webView.loadUrl(url)
+        }
     }
 
     private fun showSettingsDialog() {
