@@ -38,6 +38,7 @@ import android.widget.Toast
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 
 /**
  * Hermex for Android — a standalone shell around hermes-webui.
@@ -91,6 +92,23 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         webView.onResume()
+        hideSystemUi()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            hideSystemUi()
+        }
+    }
+
+    /** Hide the bottom navigation bar for full-screen; swipe reveals it
+     *  transiently and it auto-hides again. The status bar stays visible. */
+    private fun hideSystemUi() {
+        val controller = WindowInsetsControllerCompat(window, window.decorView)
+        controller.hide(WindowInsetsCompat.Type.navigationBars())
+        controller.systemBarsBehavior =
+            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
     }
 
     override fun onPause() {
@@ -129,20 +147,25 @@ class MainActivity : Activity() {
 
         // Android 15+ enforces edge-to-edge for targetSdk 35+ and Android 16
         // ignores both the theme opt-out and setDecorFitsSystemWindows(true),
-        // so the WebView paints under the navigation bar and the WebUI's
-        // composer gets covered. Shrink the WebView by the bottom system-bar
-        // inset so all page content (composer included) sits in the safe area.
-        // A margin (not padding) is used because WebView ignores padding when
-        // laying out the page. Falls back to the platform navigation-bar
-        // height when insets report zero.
+        // so the WebView paints under the system bars and the WebUI's header
+        // and composer get covered. Shrink the WebView by the top and bottom
+        // system-bar insets so page content sits inside the safe area. A
+        // margin (not padding) is used because WebView ignores padding when
+        // laying out the page. When the nav bar is hidden (immersive mode) the
+        // bottom inset honestly reports 0, so the page goes full-screen.
         ViewCompat.setOnApplyWindowInsetsListener(webView) { v, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            val bottom = if (bars.bottom > 0) bars.bottom else navBarHeightPx()
-            Log.d(TAG, "insets bottom=${bars.bottom} fallback=$bottom")
+            Log.d(TAG, "insets top=${bars.top} bottom=${bars.bottom}")
             val lp = v.layoutParams as FrameLayout.LayoutParams
-            if (lp.bottomMargin != bottom) {
-                lp.bottomMargin = bottom
+            if (lp.topMargin != bars.top || lp.bottomMargin != bars.bottom) {
+                lp.topMargin = bars.top
+                lp.bottomMargin = bars.bottom
                 v.layoutParams = lp
+            }
+            val plp = progressBar.layoutParams as FrameLayout.LayoutParams
+            if (plp.topMargin != bars.top) {
+                plp.topMargin = bars.top
+                progressBar.layoutParams = plp
             }
             WindowInsetsCompat.CONSUMED
         }
@@ -224,11 +247,6 @@ class MainActivity : Activity() {
         // Force an insets pass after attach — some edge-to-edge builds skip the
         // initial dispatch to views that register their listener pre-attach.
         webView.post { webView.requestApplyInsets() }
-    }
-
-    private fun navBarHeightPx(): Int {
-        val id = resources.getIdentifier("navigation_bar_height", "dimen", "android")
-        return if (id > 0) resources.getDimensionPixelSize(id) else 0
     }
 
     @SuppressLint("SetJavaScriptEnabled")
