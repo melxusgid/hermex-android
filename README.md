@@ -49,14 +49,28 @@ export JAVA_HOME=/path/to/jdk17   # Android Studio's bundled JBR works
 
 ## Install
 
+**Easiest — grab the latest release (no build needed):**
+
 ```bash
-adb install -r app/build/outputs/apk/debug/app-debug.apk
+# 1. Download the APK
+curl -LO https://github.com/melxusgid/hermex-android/releases/latest/download/hermex-android.apk
+
+# 2. Install it (phone connected with USB debugging enabled)
+adb install -r hermex-android.apk
 ```
 
-Or copy the APK to the phone and sideload it (allow "install unknown apps").
+Or grab `hermex-android.apk` from the [Releases page](https://github.com/melxusgid/hermex-android/releases)
+and sideload it (allow "install unknown apps").
 
 First launch: tap the gear → set your server URL (`http://<host>:8787`), then sign in
 with your WebUI password.
+
+**From source:**
+
+```bash
+./gradlew :app:assembleDebug
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
 
 ## Notes
 
